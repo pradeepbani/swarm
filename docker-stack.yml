@@ -1,0 +1,70 @@
+version: "3.8"
+
+volumes:
+  db-data:
+
+services:
+  redis:
+    image: redis:alpine
+    networks:
+      - vote-net
+
+  db:
+    image: postgres:9.4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - vote-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+  result:
+    image: dockersamples/examplevotingapp_result:before
+    ports:
+      - "5001:80"
+    networks:
+      - vote-net
+    depends_on:
+      - db
+
+  vote:
+    image: dockersamples/examplevotingapp_vote:before
+    ports:
+      - "80:80"
+    networks:
+      - vote-net
+    depends_on:
+      - redis
+
+  worker:
+    image: dockersamples/examplevotingapp_worker
+    networks:
+      - vote-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  visualizer:
+    image: dockersamples/visualizer:stable
+    ports:
+      - "8180:8080"   # avoid Jenkins conflict
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - vote-net
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+
+networks:
+  vote-net:
+    driver: overlay
+
